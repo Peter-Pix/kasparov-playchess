@@ -33,6 +33,12 @@ npm run build
 npm start
 ```
 
+Deploy na Vercel (spolehlivá cesta přes prebuilt, když je fronta remote buildů zaseknutá):
+
+```bash
+npm run deploy
+```
+
 Testy:
 
 ```bash

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -p 3187",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy": "vercel build --prod --yes && vercel deploy --prebuilt --prod --yes"
   },
   "dependencies": {
     "chess.js": "1.4.0",
@@ -24,5 +25,8 @@
     "tailwindcss": "4.1.18",
     "typescript": "5.9.3",
     "vitest": "4.0.18"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
