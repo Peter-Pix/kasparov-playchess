@@ -82,6 +82,19 @@ describe('chess utilities', () => {
     expect(facts.phase).toBe('opening');
   });
 
+  it('does not turn the opponent’s move into advice during the opponent’s turn', () => {
+    const facts = buildFactSheet({
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      playerColor: 'w',
+      bestMoveSan: 'e4',
+    });
+    expect(facts.turn).toBe('b');
+    expect(facts.playerColor).toBe('w');
+    expect(facts.threats).toEqual([]);
+    expect(facts.bestMoveSan).toBeNull();
+    expect(facts.inCheck).toBe(false);
+  });
+
   it('maps difficulty levels and adaptive rating', () => {
     expect(levelStrength(1).skill).toBe(0);
     expect(levelStrength(10).skill).toBe(20);

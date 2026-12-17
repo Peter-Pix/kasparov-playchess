@@ -13,6 +13,7 @@ import {
   buildChatUserPrompt,
   buildCommentUserPrompt,
   buildSystemPrompt,
+  classifyQuestion,
 } from '@/lib/personality/prompt';
 import {
   allowedFactsFromThreats,
@@ -178,6 +179,7 @@ export async function POST(request: Request): Promise<Response> {
   const fen = chess.fen();
   const playerColor: Color = body.playerColor === 'b' ? 'b' : 'w';
   const legalMoves = chess.moves();
+  const legalMovesForPlayer = chess.turn() === playerColor ? legalMoves : [];
   const checkmate = chess.isCheckmate();
   const evalScore = sanitizeEval(body.evalScore);
   const history = Array.isArray(body.history)
@@ -193,7 +195,7 @@ export async function POST(request: Request): Promise<Response> {
     : [];
 
   if (body.mode === 'comment') {
-    const allowed = commentAllowedFacts(body, fen, legalMoves, checkmate);
+    const allowed = commentAllowedFacts(body, fen, legalMovesForPlayer, checkmate);
     const facts = buildFactSheet({
       fen,
       playerColor,
@@ -276,7 +278,7 @@ export async function POST(request: Request): Promise<Response> {
   const message = typeof body.message === 'string' ? body.message.trim().slice(0, 500) : '';
   if (!message) return jsonError('Chybí zpráva.', 400);
 
-  const allowed = chatAllowedFacts(body, fen, legalMoves, checkmate);
+  const allowed = chatAllowedFacts(body, fen, legalMovesForPlayer, checkmate);
   const facts = buildFactSheet({
     fen,
     playerColor,
@@ -285,8 +287,21 @@ export async function POST(request: Request): Promise<Response> {
     bestMoveSan: body.bestMoveSan,
   });
   const fallback = fallbackChatAnswerFor(facts, message);
-
+  const questionType = classifyQuestion(message);
   const stream = body.stream !== false;
+
+  if (facts.turn !== facts.playerColor && (questionType === 'hint' || questionType === 'threat')) {
+    if (!stream) return NextResponse.json({ text: fallback, source: 'fallback' });
+    return new Response(
+      encodeEvents([
+        { type: 'meta', source: 'fallback' },
+        { type: 'replace', text: fallback, reason: 'opponent-turn' },
+        { type: 'done', source: 'fallback' },
+      ]),
+      { headers: streamHeaders() },
+    );
+  }
+
   if (!llmConfigured()) {
     if (!stream) return NextResponse.json({ text: fallback, source: 'fallback' });
     return new Response(

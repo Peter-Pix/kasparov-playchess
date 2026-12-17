@@ -187,6 +187,7 @@ export interface EngineSearchResult {
 export interface FactSheet {
   fen: string;
   turn: Color;
+  playerColor: Color;
   phase: GamePhase;
   material: { white: number; black: number; diff: number };
   moveNumber: number;

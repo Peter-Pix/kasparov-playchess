@@ -21,12 +21,14 @@ export function buildFactSheet(input: BuildFactsInput): FactSheet {
   const chess = new Chess(input.fen);
   const turn = chess.turn() as Color;
   const playerColor = input.playerColor || turn;
+  const playerToMove = turn === playerColor;
   const legalMoves = chess.moves();
-  const threats = findThreats(input.fen);
+  const threats = playerToMove ? findThreats(input.fen) : [];
   const materialState = material(input.fen);
 
   let bestMoveSan = input.bestMoveSan ?? null;
   if (bestMoveSan && !legalMoves.includes(bestMoveSan)) bestMoveSan = null;
+  if (!playerToMove) bestMoveSan = null;
 
   const phase: GamePhase = phaseOf(chess);
   const evalScore = input.evalScore ?? null;
@@ -35,17 +37,18 @@ export function buildFactSheet(input: BuildFactsInput): FactSheet {
   return {
     fen: input.fen,
     turn,
+    playerColor,
     phase,
     material: materialState,
     moveNumber: Number(chess.fen().split(' ')[5] ?? 1),
     lastMoves: (input.moves ?? []).slice(-10),
-    legalMovesSan: legalMoves,
+    legalMovesSan: playerToMove ? legalMoves : [],
     threats,
     evalScore,
     evalText,
     bestMoveSan,
-    kingSafe: !chess.inCheck() && !threats.some((threat) => threat.kind === 'mate'),
-    inCheck: chess.inCheck(),
+    kingSafe: !playerToMove || (!chess.inCheck() && !threats.some((threat) => threat.kind === 'mate')),
+    inCheck: playerToMove && chess.inCheck(),
   };
 }
 
@@ -68,6 +71,9 @@ export function factLines(facts: FactSheet): string[] {
   lines.push(`${materialLabelCs(facts)}.`);
   const sideToMove = facts.turn === 'w' ? 'bílý' : 'černý';
   lines.push(`Na tahu je ${sideToMove}.`);
+  if (facts.turn !== facts.playerColor) {
+    lines.push('Hráč právě dokončil tah. Na tahu je soupeř. Neříkej hráči, že má na výběr, a nedávej mu konkrétní tah, dokud soupeř nedohraje.');
+  }
   if (facts.inCheck) lines.push('Král je právě v šachu.');
   lines.push(`Hodnocení: ${facts.evalText}`);
   if (facts.lastMoves.length) lines.push(`Poslední tahy: ${facts.lastMoves.join(' ')}.`);
@@ -85,6 +91,9 @@ export function factLines(facts: FactSheet): string[] {
 }
 
 export function threatSummaryCs(facts: FactSheet): string {
+  if (facts.turn !== facts.playerColor) {
+    return 'Soupeř je právě na tahu. Hrozby vyhodnotím po jeho tahu.';
+  }
   if (!facts.threats.length) return 'Žádná konkrétní hrozba tam není.';
   return facts.threats
     .slice(0, 2)
@@ -94,6 +103,9 @@ export function threatSummaryCs(facts: FactSheet): string {
 
 export function fallbackChatAnswer(facts: FactSheet, question: string): string {
   const q = question.toLowerCase();
+  if (facts.turn !== facts.playerColor && /jak|mohl|měl|mel|nejlep|radu|rada|táhnout|tahnout/.test(q)) {
+    return 'Teď je na tahu soupeř. Počkej, až dokončí tah, a pak ti poradím.';
+  }
   if (facts.inCheck) {
     return 'Jsi v šachu. Musíš krýt krále, všechno ostatní počká.';
   }
