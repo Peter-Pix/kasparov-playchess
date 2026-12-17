@@ -75,7 +75,7 @@ export function SetupScreen({
               <ShieldIcon className="principle-icon" />
               <div>
                 <strong>Šachová pravda první</strong>
-                <span>Tahy a hrozby počítá Stockfish, ne jazyk.</span>
+                <span>Tahy a hrozby počítá Stockfish, ne jazykový model.</span>
               </div>
             </div>
             <div className="principle">
