@@ -26,6 +26,32 @@ describe('chess utilities', () => {
     expect(resultForPlayer(result, 'b')?.outcome).toBe('win');
   });
 
+  it('supports castling, en passant, stalemate and insufficient material', () => {
+    const castling = new Chess('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+    const castleMove = castling.move({ from: 'e1', to: 'g1' });
+    expect(castleMove.san).toBe('O-O');
+    expect(castleMove.isKingsideCastle()).toBe(true);
+    expect(castling.get('g1')?.type).toBe('k');
+    expect(castling.get('f1')?.type).toBe('r');
+
+    const ep = new Chess();
+    ep.move('e4');
+    ep.move('a6');
+    ep.move('e5');
+    ep.move('d5');
+    const epMove = ep.move({ from: 'e5', to: 'd6' });
+    expect(epMove.isEnPassant()).toBe(true);
+    expect(ep.get('d5')).toBeUndefined();
+
+    const stalemate = new Chess('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1');
+    expect(stalemate.isStalemate()).toBe(true);
+    expect(resultFromChess(stalemate)?.outcome).toBe('draw');
+
+    const bareKings = new Chess('8/8/8/8/8/8/8/K6k w - - 0 1');
+    expect(bareKings.isInsufficientMaterial()).toBe(true);
+    expect(resultFromChess(bareKings)?.reason).toBe('insufficient-material');
+  });
+
   it('computes material and phase', () => {
     const chess = new Chess();
     expect(material(chess.fen()).diff).toBe(0);
