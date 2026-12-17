@@ -1,4 +1,5 @@
 import type { GameEvent, GamePhase, ThreatFact } from '@/lib/types';
+import { SpeechMemory, isNearDuplicate } from '@/lib/personality/speech-memory';
 
 export type LineCategory =
   | 'start'
@@ -27,6 +28,14 @@ export type LineCategory =
   | 'chatTease';
 
 type LineEntry = { id: string; text: string };
+
+export type PlayerStyle = 'terse' | 'neutral' | 'playful' | 'formal';
+
+export interface LineSelectionContext {
+  tempo: 'fast' | 'normal' | 'slow' | 'very-slow' | 'stalled';
+  playerStyle: PlayerStyle;
+  chatty: boolean;
+}
 
 function lines(category: LineCategory, texts: string[]): LineEntry[] {
   return texts.map((text, index) => ({ id: `${category}:${index}`, text }));
@@ -238,6 +247,69 @@ export function pickLine(
   const pool = LINE_LIBRARY[category];
   const fresh = pool.filter((entry) => !recent.includes(entry.id));
   return pick(fresh.length ? fresh : pool, rng);
+}
+
+function lineRoughness(text: string): number {
+  return /posral|prdel|vole|kurva|hovno|kravina|kokot/i.test(text) ? 1 : 0;
+}
+
+export function pickFreshLine(
+  category: LineCategory,
+  rng: () => number,
+  memory: SpeechMemory,
+  context: LineSelectionContext,
+  now = Date.now(),
+): { entry: LineEntry; score: number; similarity: number } | null {
+  const pool = LINE_LIBRARY[category];
+  const categoryCount = memory.categoryCount(category, 8, now);
+  const candidates: Array<{ entry: LineEntry; score: number; similarity: number }> = [];
+
+  for (const entry of pool) {
+    const check = memory.check(entry.text, { now, category });
+    if (!check.ok) continue;
+
+    let score = 1 - check.similarity * 0.65;
+    score += rng() * 0.22;
+
+    if (context.tempo === 'fast') {
+      if (entry.text.length > 50) score -= 0.42;
+      if (entry.text.length <= 32) score += 0.17;
+    } else if (context.tempo === 'slow' || context.tempo === 'very-slow' || context.tempo === 'stalled') {
+      if (entry.text.length >= 32) score += 0.1;
+    }
+
+    if (context.playerStyle === 'terse' && entry.text.length > 42) score -= 0.24;
+    if (context.playerStyle === 'formal' && lineRoughness(entry.text)) score -= 0.8;
+    if (context.playerStyle === 'playful' && /[!?]/.test(entry.text)) score += 0.07;
+    if (context.chatty && entry.text.length >= 28) score += 0.05;
+
+    score -= Math.min(0.35, categoryCount * 0.07);
+    if (score > 0.04) candidates.push({ entry, score, similarity: check.similarity });
+  }
+
+  if (!candidates.length) return null;
+  const total = candidates.reduce((sum, candidate) => sum + candidate.score, 0);
+  let roll = rng() * total;
+  for (const candidate of candidates) {
+    roll -= candidate.score;
+    if (roll <= 0) return candidate;
+  }
+  return candidates[candidates.length - 1];
+}
+
+/**
+ * Server-side fallback without timestamps: avoid exact and high-similarity
+ * variants of the recent lines the client sent.
+ */
+export function pickLineAvoiding(
+  category: LineCategory,
+  recentTexts: string[],
+  rng: () => number = Math.random,
+): LineEntry | null {
+  const pool = LINE_LIBRARY[category];
+  const fresh = pool.filter((entry) => !isNearDuplicate(entry.text, recentTexts, 0.8));
+  if (!fresh.length) return null;
+  return pick(fresh, rng);
 }
 
 export function categoryForEvent(

@@ -9,6 +9,7 @@ import type {
   Stats,
   StyleProfile,
 } from '@/lib/types';
+import type { SpeechMemoryEntry, SpeechMemoryKind } from '@/lib/personality/speech-memory';
 
 const STORAGE_KEY = 'kasparov-playchess-v1';
 const MAX_CHAT = 80;
@@ -110,6 +111,31 @@ function sanitizeStyle(value: unknown): StyleProfile {
   };
 }
 
+function sanitizeSpeechMemory(value: unknown): SpeechMemoryEntry[] {
+  if (!Array.isArray(value)) return [];
+  const kinds = new Set<SpeechMemoryKind>([
+    'curated',
+    'llm',
+    'warning',
+    'hint',
+    'result',
+    'start',
+    'system',
+  ]);
+  return value
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+    .map((entry) => ({
+      text: typeof entry.text === 'string' ? entry.text.trim() : '',
+      category: typeof entry.category === 'string' ? entry.category : undefined,
+      kind: kinds.has(entry.kind as SpeechMemoryKind)
+        ? (entry.kind as SpeechMemoryKind)
+        : 'curated',
+      at: Number(entry.at) || 0,
+    }))
+    .filter((entry) => entry.text && entry.at > 0)
+    .slice(-50);
+}
+
 export function loadState(): PersistedGame | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -137,6 +163,7 @@ export function loadState(): PersistedGame | null {
       stats,
       style,
       evalScore: (parsed.evalScore as EvalScore | null) ?? null,
+      speechMemory: sanitizeSpeechMemory(parsed.speechMemory),
       savedAt: Number(parsed.savedAt) || Date.now(),
     };
   } catch {
@@ -187,6 +214,7 @@ export function newGameSnapshot(
     stats,
     style,
     evalScore: null,
+    speechMemory: [],
     savedAt: Date.now(),
   };
 }

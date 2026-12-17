@@ -8,6 +8,7 @@ Funkční webová šachová aplikace: hraješ proti Stockfishi, ale soupeř má 
 - **Stockfish 19 WASM** jako skutečný engine pro tahy, hodnocení a nápovědu. Žádné simulované tahy.
 - **Kašparovova osobnost** — Buddy / Rival / Coach tón, kurátorovaná knihovna hlášek a LLM pro situační reakce.
 - **Komunikační scheduler** — zdrženlivý režim, cooldowny, rychlost hráče, klouzavý průměr času na tah, mlčení jako plnohodnotná odpověď.
+- **Speech memory proti opakování** — 50 posledních hlášek, přesné repetice blokované, těsné parafráze po omezenou dobu, staré hlášky vypadnou až po 50 nových. LLM dostává seznam nedávných hlášek a validátor jeho výstup proti němu kontroluje.
 - **Plochý plovoucí ostrůvek** — krátký klik dá kontextový komentář, podržení 520 ms otevře chat. Gesto se zruší při posunu prstem.
 - **Glass chat** — streamované odpovědi, historie, rychlé dotazy, mobilní bottom sheet nad klávesnicí.
 - **Šachová pravda první** — varování před hrozbami se počítají z legalních tahů a attack map. LLM je nikdy neparafrázuje.
@@ -74,6 +75,7 @@ Bez dostupného LLM aplikace nezamrzne: komentáře přejdou na kurátorovanou k
 | Engine | `src/lib/engine/stockfish.ts` | UCI worker, tahy, hodnocení, nápověda |
 | Události | `src/lib/chess/events.ts` | capture, šach, kvalita tahu, mat, hrozba |
 | Scheduler | `src/lib/personality/scheduler.ts` | zda a kdy mluvit, tempo hráče, cooldowny |
+| Speech memory | `src/lib/personality/speech-memory.ts` | 50-slotový buffer, exact/near duplicate, časová okna |
 | Osobnost | `src/lib/personality/lines.ts` | kurátorované hlášky a kategorie |
 | Validátor | `src/lib/personality/validator.ts` | délka, počet vět, vymyšlené tahy/pole/hrozby |
 | LLM | `src/app/api/kasparov/route.ts` | serverový prompt, streaming, fallback |
@@ -87,7 +89,8 @@ Bez dostupného LLM aplikace nezamrzne: komentáře přejdou na kurátorovanou k
 3. Až AI odpoví, porovná se hodnocení před/po a určí se kvalita hráčova i AI tahu.
 4. Po tahu AI se spočítají skutečné hrozby (braní, vidličky, mat) a případně se zobrazí varování.
 5. Scheduler rozhodne, zda má Kašparov mluvit. Většina událostí skončí mlčením.
-6. Chat posílá FEN a historii na server; server znovu postaví fakta, zavolá LLM a výstup validuje. Nevalidní odpověď se nahradí deterministickým fallbackem.
+6. Speech memory zkontroluje přesnou i těsnou parafrázi. Když je celá kategorie vyčerpaná, Kašparov radši mlčí, než aby opakoval.
+7. Chat posílá FEN a historii na server; server znovu postaví fakta, zavolá LLM a výstup validuje. Nevalidní odpověď se nahradí deterministickým fallbackem.
 
 ## Akceptační kritéria
 

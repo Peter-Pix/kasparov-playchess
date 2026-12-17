@@ -49,7 +49,10 @@ import {
 import {
   categoryForEvent,
   pickLine,
+  pickFreshLine,
   type LineCategory,
+  type LineSelectionContext,
+  type PlayerStyle,
 } from '@/lib/personality/lines';
 import {
   createSchedulerState,
@@ -58,6 +61,7 @@ import {
   TempoTracker,
   type CommentSchedulerState,
 } from '@/lib/personality/scheduler';
+import { SpeechMemory } from '@/lib/personality/speech-memory';
 import {
   DEFAULT_SETTINGS,
   DEFAULT_STATS,
@@ -159,16 +163,36 @@ function withPromotion(uci: string): { from: string; to: string; promotion?: str
   };
 }
 
-function resultLine(result: GameResult): string {
-  if (result.outcome === 'draw') return pickLine('draw').text;
-  if (result.outcome === 'win') {
-    if (result.reason === 'checkmate') return pickLine('mateWin').text;
-    if (result.reason === 'resignation') return 'Soupeř to vzdal. Dobrá partie.';
-    return 'Vyhrál jsi. Dobrá hra.';
+function resultLine(result: GameResult, memory?: SpeechMemory, movesCount = 0): string {
+  const context: LineSelectionContext = {
+    tempo: 'normal',
+    playerStyle: 'neutral',
+    chatty: false,
+  };
+  const freshFrom = (category: LineCategory): string | null => {
+    if (!memory) return null;
+    return pickFreshLine(category, Math.random, memory, context)?.entry.text ?? null;
+  };
+
+  if (result.outcome === 'draw') {
+    return freshFrom('draw') ?? pickLine('draw').text;
   }
-  if (result.reason === 'checkmate') return pickLine('mateLoss').text;
-  if (result.reason === 'resignation') return 'Vzdal jsi to. Dobrá partie.';
-  return 'Tentokrát jsem byl lepší.';
+  if (result.outcome === 'win') {
+    if (result.reason === 'checkmate') return freshFrom('mateWin') ?? pickLine('mateWin').text;
+    if (result.reason === 'resignation') {
+      const custom = 'Soupeř to vzdal. Dobrá partie.';
+      return !memory || memory.check(custom).ok ? custom : `Soupeř to vzdal po ${movesCount} tazích.`;
+    }
+    const custom = 'Vyhrál jsi. Dobrá hra.';
+    return !memory || memory.check(custom).ok ? custom : `Vyhrál jsi po ${movesCount} tazích.`;
+  }
+  if (result.reason === 'checkmate') return freshFrom('mateLoss') ?? pickLine('mateLoss').text;
+  if (result.reason === 'resignation') {
+    const custom = 'Vzdal jsi to. Dobrá partie.';
+    return !memory || memory.check(custom).ok ? custom : `Vzdal jsi to po ${movesCount} tazích.`;
+  }
+  const custom = 'Tentokrát jsem byl lepší.';
+  return !memory || memory.check(custom).ok ? custom : `Konec po ${movesCount} tazích. Byl jsem lepší.`;
 }
 
 export function useKasparovGame(): KasparovGame {
@@ -225,6 +249,7 @@ export function useKasparovGame(): KasparovGame {
   const thinkFlagsRef = useRef({ long: false, veryLong: false });
   const tempoRef = useRef(new TempoTracker());
   const schedulerRef = useRef<CommentSchedulerState>(createSchedulerState());
+  const speechMemoryRef = useRef(new SpeechMemory());
   const processedEventIdsRef = useRef<Set<string>>(new Set());
   const playerLossesRef = useRef<number[]>([]);
   const pendingPlayerRef = useRef<{ move: MoveRecord; evalBefore: EvalScore | null } | null>(null);
@@ -335,17 +360,41 @@ export function useKasparovGame(): KasparovGame {
   }, []);
 
   const speak = useCallback(
-    (text: string, options: { source?: ChatMessage['source']; tone?: FloatingComment['tone']; kind?: ChatMessage['kind'] } = {}) => {
+    (
+      text: string,
+      options: {
+        source?: ChatMessage['source'];
+        tone?: FloatingComment['tone'];
+        kind?: ChatMessage['kind'];
+        category?: string;
+        force?: boolean;
+      } = {},
+    ) => {
       const clean = text.trim();
-      if (!clean) return;
+      if (!clean) return false;
+      const now = Date.now();
+      const memoryCheck = speechMemoryRef.current.check(clean, { now, category: options.category });
+      if (!options.force && !memoryCheck.ok) return false;
       const last = [...chatRef.current].reverse().find((message) => message.role === 'assistant');
-      if (last && last.text === clean && Date.now() - last.at < 5000) return;
+      if (last && last.text === clean && now - last.at < 5000) return false;
 
       const entry = appendChat({
         role: 'assistant',
         text: clean,
         kind: options.kind ?? 'comment',
         source: options.source,
+      });
+      speechMemoryRef.current.remember(clean, {
+        category: options.category,
+        kind:
+          options.tone === 'warning'
+            ? 'warning'
+            : options.source === 'llm'
+              ? 'llm'
+              : options.kind === 'system'
+                ? 'system'
+                : 'curated',
+        at: now,
       });
 
       if (!chatOpenRef.current) {
@@ -361,6 +410,7 @@ export function useKasparovGame(): KasparovGame {
         else if (isAiThinkingRef.current) setIsland('thinking');
         else setIsland('idle');
       }, 1500);
+      return true;
     },
     [appendChat, setIsland],
   );
@@ -384,10 +434,48 @@ export function useKasparovGame(): KasparovGame {
   }, []);
 
   const requestComment = useCallback(
-    async (event: GameEvent, curated: string, options: { tone?: FloatingComment['tone']; urgent?: boolean } = {}) => {
+    async (
+      event: GameEvent,
+      curated: string | null,
+      options: { tone?: FloatingComment['tone']; category?: LineCategory; urgent?: boolean } = {},
+    ) => {
       const commentGameId = gameIdRef.current;
+
+      const freshCurated = (): string | null => {
+        if (curated && speechMemoryRef.current.check(curated, { category: options.category }).ok) {
+          return curated;
+        }
+        if (!options.category) return null;
+        const elapsed = turnStartedAtRef.current ? Date.now() - turnStartedAtRef.current : 8000;
+        const context: LineSelectionContext = {
+          tempo: tempoRef.current.classify(elapsed),
+          playerStyle: inferPlayerStyle(chatRef.current),
+          chatty: chatRef.current.some(
+            (message) => message.role === 'user' && Date.now() - message.at < 90_000,
+          ),
+        };
+        const picked = pickFreshLine(
+          options.category,
+          Math.random,
+          speechMemoryRef.current,
+          context,
+        );
+        return picked?.entry.text ?? null;
+      };
+
+      const sayFallback = (fallback: string) => {
+        const spoken = speak(fallback, {
+          source: 'curated',
+          tone: options.tone ?? 'banter',
+          category: options.category,
+        });
+        if (!spoken) setIsland('idle');
+      };
+
       if (speakingLockRef.current) {
-        speak(curated, { source: 'curated', tone: options.tone ?? 'banter' });
+        const fallback = freshCurated();
+        if (fallback) sayFallback(fallback);
+        else setIsland('idle');
         return;
       }
       speakingLockRef.current = true;
@@ -403,6 +491,7 @@ export function useKasparovGame(): KasparovGame {
           moves: movesRef.current.map((move) => move.san),
           evalScore: evalRef.current,
           bestMoveSan: bestMoveRef.current,
+          recentLines: speechMemoryRef.current.recentTexts(40),
           event: {
             id: event.id,
             type: event.type,
@@ -433,15 +522,31 @@ export function useKasparovGame(): KasparovGame {
           return;
         }
         if (data.text?.trim()) {
-          speak(data.text.trim(), {
+          const text = data.text.trim();
+          const check = speechMemoryRef.current.check(text, {
+            category: options.category,
+          });
+          if (data.source === 'llm' && !check.ok) {
+            const fallback = freshCurated();
+            if (fallback) sayFallback(fallback);
+            else setIsland('idle');
+            return;
+          }
+          const spoken = speak(text, {
             source: data.source === 'llm' ? 'llm' : 'curated',
             tone: options.tone ?? 'banter',
+            category: options.category,
           });
+          if (!spoken) setIsland('idle');
         } else {
-          speak(curated, { source: 'curated', tone: options.tone ?? 'banter' });
+          const fallback = freshCurated();
+          if (fallback) sayFallback(fallback);
+          else setIsland('idle');
         }
       } catch {
-        speak(curated, { source: 'curated', tone: options.tone ?? 'banter' });
+        const fallback = freshCurated();
+        if (fallback) sayFallback(fallback);
+        else setIsland('idle');
       } finally {
         clearTimeout(timeout);
         speakingLockRef.current = false;
@@ -487,7 +592,11 @@ export function useKasparovGame(): KasparovGame {
           if (settingsRef.current.assistance === 'coach') {
             setThreatHighlightFor(event.threat.target?.square ?? event.threat.squares[0] ?? null);
           }
-          speak(event.fact ?? event.threat.text, { source: 'curated', tone: 'warning' });
+          speak(event.fact ?? event.threat.text, {
+            source: 'curated',
+            tone: 'warning',
+            category: 'threat',
+          });
           continue;
         }
 
@@ -503,8 +612,6 @@ export function useKasparovGame(): KasparovGame {
           playerEvalPawns,
           phase: phaseOf(new Chess(fenRef.current)),
         });
-        const picked = pickLine(category, Math.random, schedulerRef.current.recentLineIds);
-        schedulerRef.current = rememberLine(schedulerRef.current, picked.id);
 
         const tone: FloatingComment['tone'] =
           event.type === 'player_blunder' || event.type === 'ai_blunder'
@@ -513,10 +620,30 @@ export function useKasparovGame(): KasparovGame {
               ? 'coach'
               : 'banter';
 
+        const lineContext: LineSelectionContext = {
+          tempo: context.tempo,
+          playerStyle: inferPlayerStyle(chatRef.current),
+          chatty: context.playerTalking,
+        };
+        const picked = pickFreshLine(
+          category,
+          Math.random,
+          speechMemoryRef.current,
+          lineContext,
+        );
+
+        if (!picked) {
+          if (event.importance >= 62 && canUseLlmComment()) {
+            void requestComment(event, null, { tone, category });
+          }
+          continue;
+        }
+        schedulerRef.current = rememberLine(schedulerRef.current, picked.entry.id);
+
         if (event.importance >= 62 && canUseLlmComment()) {
-          void requestComment(event, picked.text, { tone });
+          void requestComment(event, picked.entry.text, { tone, category });
         } else {
-          speak(picked.text, { source: 'curated', tone });
+          speak(picked.entry.text, { source: 'curated', tone, category });
         }
       }
     },
@@ -642,10 +769,15 @@ export function useKasparovGame(): KasparovGame {
       setStyleBoth(nextStyle);
       setSettingsBoth({ ...settingsRef.current, adaptiveRating: nextRating });
 
-      const line = resultLine(finalResult);
+      const line = resultLine(finalResult, speechMemoryRef.current, movesRef.current.length);
       setTimeout(() => {
         if (!mountedRef.current || gameId !== gameIdRef.current) return;
-        speak(line, { source: 'curated', kind: 'comment' });
+        speak(line, {
+          source: 'curated',
+          kind: 'comment',
+          category: 'result',
+          force: true,
+        });
       }, 450);
     },
     [processEvents, setSettingsBoth, setStatsBoth, setStyleBoth, setStatusBoth, setThreatsBoth, speak, setIsAiThinkingBoth],
@@ -845,6 +977,7 @@ export function useKasparovGame(): KasparovGame {
       bestMoveRef.current = saved.evalScore?.bestMoveSan ?? null;
       tempoRef.current = new TempoTracker(saved.style.moveSamples);
       schedulerRef.current = createSchedulerState();
+      speechMemoryRef.current = new SpeechMemory(saved.speechMemory ?? []);
       thinkFlagsRef.current = { long: false, veryLong: false };
       turnStartedAtRef.current = null;
       gameIdRef.current += 1;
@@ -895,6 +1028,7 @@ export function useKasparovGame(): KasparovGame {
         stats,
         style,
         evalScore,
+        speechMemory: speechMemoryRef.current.snapshot(),
         savedAt: Date.now(),
       });
     }, 280);
@@ -1077,7 +1211,6 @@ export function useKasparovGame(): KasparovGame {
 
       const dividerText = `Nová partie. Hraješ ${color === 'w' ? 'bílými' : 'černými'}.`;
       appendChat({ role: 'system', text: dividerText, kind: 'system' });
-      const startLine = pickLine('start');
       setTimeout(() => {
         if (
           !mountedRef.current ||
@@ -1086,7 +1219,14 @@ export function useKasparovGame(): KasparovGame {
         ) {
           return;
         }
-        speak(startLine.text, { source: 'curated' });
+        const picked = pickFreshLine('start', Math.random, speechMemoryRef.current, {
+          tempo: 'normal',
+          playerStyle: inferPlayerStyle(chatRef.current),
+          chatty: false,
+        });
+        if (picked) {
+          speak(picked.entry.text, { source: 'curated', category: 'start' });
+        }
       }, 700);
     },
     [
@@ -1389,16 +1529,34 @@ export function useKasparovGame(): KasparovGame {
     tapThrottleRef.current = now;
 
     if (statusRef.current === 'over' && result) {
-      speak(resultLine(result), { source: 'curated' });
+      speak(resultLine(result, speechMemoryRef.current, movesRef.current.length), {
+        source: 'curated',
+        category: 'result',
+        force: true,
+      });
       return;
     }
     if (isAiThinkingRef.current) {
-      speak(pickLine('thinkingLong').text, { source: 'curated' });
+      const picked = pickFreshLine('thinkingLong', Math.random, speechMemoryRef.current, {
+        tempo: 'normal',
+        playerStyle: inferPlayerStyle(chatRef.current),
+        chatty: false,
+      });
+      if (picked) {
+        speak(picked.entry.text, { source: 'curated', category: 'thinkingLong' });
+      }
       return;
     }
     const event = buildIdleTapEvent(playerColorRef.current);
-    const curated = pickLine('idle').text;
-    void requestComment(event, curated, { tone: 'banter' });
+    const picked = pickFreshLine('idle', Math.random, speechMemoryRef.current, {
+      tempo: tempoRef.current.classify(8000),
+      playerStyle: inferPlayerStyle(chatRef.current),
+      chatty: false,
+    });
+    void requestComment(event, picked?.entry.text ?? null, {
+      tone: 'banter',
+      category: 'idle',
+    });
   }, [closeChat, requestComment, result, speak]);
 
   const clearHint = useCallback(() => {
@@ -1574,6 +1732,20 @@ function scrollToTopInstant(): void {
   root.style.scrollBehavior = 'auto';
   window.scrollTo(0, 0);
   root.style.scrollBehavior = previous;
+}
+
+function inferPlayerStyle(messages: ChatMessage[]): PlayerStyle {
+  const recent = messages.filter((message) => message.role === 'user').slice(-4);
+  if (!recent.length) return 'neutral';
+  const text = recent.map((message) => message.text).join(' ');
+  if (/prosím|prosim|děkuji|dekuji|dobrý den|dobry den|dobré ráno|dobre rano/i.test(text)) {
+    return 'formal';
+  }
+  if (/kurva|vole|hovno|posral|fakt|jako|brácho|bracho|kámo|kamo/i.test(text)) {
+    return 'playful';
+  }
+  if (recent.every((message) => message.text.length < 28)) return 'terse';
+  return 'neutral';
 }
 
 // Kept for the setup panel copy.

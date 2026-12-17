@@ -74,4 +74,15 @@ describe('comment validator', () => {
     const winning = allowedFactsFromThreats([], [], [], false, 1.5);
     expect(validateComment('Máš navrch.', winning).ok).toBe(true);
   });
+
+  it('rejects a move presented as played when it is only legal', () => {
+    const historySafe = {
+      ...allowedFactsFromThreats([], [], ['e4', 'e5'], false, 0, [], ['e4']),
+      squares: ['e4', 'e5'],
+    };
+    const invented = validateChat('Zatím jen klasické e4 e5.', historySafe);
+    expect(invented.ok).toBe(false);
+    expect(invented.reason).toBe('invented-history:e5');
+    expect(validateChat('Zahraj e5.', historySafe).ok).toBe(true);
+  });
 });

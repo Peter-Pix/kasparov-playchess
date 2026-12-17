@@ -30,6 +30,7 @@ export interface KasparovApiRequest {
   history?: KasparovHistoryMessage[];
   evalScore?: EvalScore | null;
   bestMoveSan?: string | null;
+  recentLines?: string[];
   event?: KasparovCommentEvent;
   stream?: boolean;
 }

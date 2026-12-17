@@ -1,4 +1,5 @@
 import type { ThreatFact } from '@/lib/types';
+import { normalizeSpeechText, textSimilarity } from '@/lib/personality/speech-memory';
 
 export interface AllowedFacts {
   squares: string[];
@@ -9,6 +10,8 @@ export interface AllowedFacts {
   hasThreats: boolean;
   /** Centipawns converted to pawns, from the player's perspective. */
   evalForPlayer: number;
+  recentTexts: string[];
+  historyMoves: string[];
 }
 
 export interface ValidationResult {
@@ -101,6 +104,14 @@ function commonChecks(text: string, allowed: AllowedFacts): string | null {
   if (BANNED_PHRASES.some((phrase) => lower.includes(phrase))) return 'ai-phrase';
   if (/\b[a-h][09]\b/i.test(text)) return 'invalid-square-rank';
 
+  if (allowed.recentTexts.length) {
+    const normalized = normalizeSpeechText(text);
+    for (const recent of allowed.recentTexts) {
+      if (normalizeSpeechText(recent) === normalized) return 'recent-exact';
+      if (textSimilarity(text, recent) >= 0.84) return 'recent-near';
+    }
+  }
+
   for (const match of text.matchAll(/\b[a-h][1-8]\b/g)) {
     const square = match[0];
     if (!allowed.squares.length || !allowed.squares.includes(square)) return `unknown-square:${square}`;
@@ -108,6 +119,22 @@ function commonChecks(text: string, allowed: AllowedFacts): string | null {
 
   for (const token of extractSanTokens(text)) {
     if (!sanIsAllowed(token, allowed.moves)) return `unknown-move:${token}`;
+  }
+
+  if (/(zat[ií]m|dosud|hr[aá]l|prob[eě]h|posledn[ií]|zahr[aá]l|tah byl|tahy byly|odehr[aá]l)/i.test(text)) {
+    for (const token of extractSanTokens(text)) {
+      const normalized = normalizeSan(token);
+      if (/^[a-h][1-8]$/.test(normalized)) continue;
+      if (!allowed.historyMoves.some((move) => normalizeSan(move) === normalized)) {
+        return `invented-history:${token}`;
+      }
+    }
+    for (const match of text.matchAll(/(?<!na |z |do |k |ve )\b[a-h][1-8]\b/gi)) {
+      const square = match[0];
+      if (!allowed.historyMoves.some((move) => normalizeSan(move) === square)) {
+        return `invented-history:${square}`;
+      }
+    }
   }
 
   if (mentionsWarning(text)) {
@@ -164,6 +191,8 @@ export function allowedFactsFromThreats(
   moves: string[],
   checkmate = false,
   evalForPlayer = 0,
+  recentTexts: string[] = [],
+  historyMoves: string[] = [],
 ): AllowedFacts {
   return {
     squares: Array.from(new Set([...extraSquares, ...threats.flatMap((threat) => threat.squares)])),
@@ -181,5 +210,7 @@ export function allowedFactsFromThreats(
     mateThreat: threats.some((threat) => threat.kind === 'mate'),
     hasThreats: threats.length > 0,
     evalForPlayer,
+    recentTexts,
+    historyMoves,
   };
 }

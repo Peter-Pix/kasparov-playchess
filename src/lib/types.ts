@@ -1,3 +1,5 @@
+import type { SpeechMemoryEntry } from '@/lib/personality/speech-memory';
+
 export type Color = 'w' | 'b';
 
 export type GamePhase = 'opening' | 'middlegame' | 'endgame';
@@ -173,6 +175,7 @@ export interface PersistedGame {
   stats: Stats;
   style: StyleProfile;
   evalScore: EvalScore | null;
+  speechMemory?: SpeechMemoryEntry[];
   savedAt: number;
 }
 

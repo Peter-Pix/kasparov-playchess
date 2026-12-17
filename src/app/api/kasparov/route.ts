@@ -8,7 +8,7 @@ import type {
 import type { Color, EvalScore, GameEvent } from '@/lib/types';
 import { buildFactSheet, fallbackChatAnswer } from '@/lib/chess/facts';
 import { boardSquares, clamp, phaseOf } from '@/lib/chess/utils';
-import { categoryForEvent, pickLine } from '@/lib/personality/lines';
+import { categoryForEvent, pickLineAvoiding } from '@/lib/personality/lines';
 import {
   buildChatUserPrompt,
   buildCommentUserPrompt,
@@ -92,7 +92,7 @@ function evalPawnsForPlayer(evalScore: EvalScore | null, playerColor: Color): nu
   return (playerColor === 'w' ? evalScore.cp : -evalScore.cp) / 100;
 }
 
-function fallbackComment(body: KasparovApiRequest, fen: string): string {
+function fallbackComment(body: KasparovApiRequest, fen: string, recentLines: string[]): string | null {
   if (body.event?.type === 'threat') {
     const realThreats = buildFactSheet({
       fen,
@@ -119,10 +119,16 @@ function fallbackComment(body: KasparovApiRequest, fen: string): string {
     playerEvalPawns: evalPawnsForPlayer(evalScore, playerColor),
     phase: phaseOf(chess),
   });
-  return pickLine(category).text;
+  return pickLineAvoiding(category, recentLines)?.text ?? null;
 }
 
-function commentAllowedFacts(body: KasparovApiRequest, fen: string, legalMoves: string[], checkmate: boolean): AllowedFacts {
+function commentAllowedFacts(
+  body: KasparovApiRequest,
+  fen: string,
+  legalMoves: string[],
+  checkmate: boolean,
+  recentLines: string[] = [],
+): AllowedFacts {
   const threats = buildFactSheet({
     fen,
     playerColor: body.playerColor,
@@ -144,11 +150,19 @@ function commentAllowedFacts(body: KasparovApiRequest, fen: string, legalMoves: 
     [...legalMoves, ...(body.moves ?? [])],
     checkmate,
     evalPawns,
+    recentLines,
+    body.moves ?? [],
   );
 }
 
-function chatAllowedFacts(body: KasparovApiRequest, fen: string, legalMoves: string[], checkmate: boolean): AllowedFacts {
-  const allowed = commentAllowedFacts(body, fen, legalMoves, checkmate);
+function chatAllowedFacts(
+  body: KasparovApiRequest,
+  fen: string,
+  legalMoves: string[],
+  checkmate: boolean,
+  recentLines: string[] = [],
+): AllowedFacts {
+  const allowed = commentAllowedFacts(body, fen, legalMoves, checkmate, recentLines);
   return {
     ...allowed,
     squares: boardSquares(),
@@ -203,9 +217,15 @@ export async function POST(request: Request): Promise<Response> {
         .slice(-10)
         .map((item) => ({ role: item.role, content: item.content.slice(0, 800) }))
     : [];
+  const recentLines = Array.isArray(body.recentLines)
+    ? body.recentLines
+        .filter((line): line is string => typeof line === 'string')
+        .map((line) => line.slice(0, 120))
+        .slice(-50)
+    : [];
 
   if (body.mode === 'comment') {
-    const allowed = commentAllowedFacts(body, fen, legalMovesForPlayer, checkmate);
+    const allowed = commentAllowedFacts(body, fen, legalMovesForPlayer, checkmate, recentLines);
     const facts = buildFactSheet({
       fen,
       playerColor,
@@ -224,7 +244,7 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
       return NextResponse.json<KasparovCommentResponse>({
-        text: fallbackComment(body, fen),
+        text: fallbackComment(body, fen, recentLines) ?? '',
         source: 'fallback',
         reason: 'no-real-threat',
       });
@@ -232,7 +252,7 @@ export async function POST(request: Request): Promise<Response> {
 
     if (!llmConfigured()) {
       return NextResponse.json<KasparovCommentResponse>({
-        text: fallbackComment(body, fen),
+        text: fallbackComment(body, fen, recentLines) ?? '',
         source: 'fallback',
         reason: 'llm-not-configured',
       });
@@ -253,7 +273,7 @@ export async function POST(request: Request): Promise<Response> {
       const raw = await completeChat({
         messages: [
           { role: 'system', content: buildSystemPrompt('comment') },
-          { role: 'user', content: buildCommentUserPrompt(event, facts) },
+          { role: 'user', content: buildCommentUserPrompt(event, facts, recentLines) },
         ],
         temperature: 0.95,
         numPredict: 60,
@@ -271,14 +291,14 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json<KasparovCommentResponse>({ text: validated.text, source: 'llm' });
       }
       return NextResponse.json<KasparovCommentResponse>({
-        text: fallbackComment(body, fen),
+        text: fallbackComment(body, fen, recentLines) ?? '',
         source: 'fallback',
         reason: validated.reason,
       });
     } catch (error) {
       console.warn('Kašparov comment fallback:', error instanceof Error ? error.message : 'unknown');
       return NextResponse.json<KasparovCommentResponse>({
-        text: fallbackComment(body, fen),
+        text: fallbackComment(body, fen, recentLines) ?? '',
         source: 'fallback',
         reason: 'llm-error',
       });
@@ -288,7 +308,7 @@ export async function POST(request: Request): Promise<Response> {
   const message = typeof body.message === 'string' ? body.message.trim().slice(0, 500) : '';
   if (!message) return jsonError('Chybí zpráva.', 400);
 
-  const allowed = chatAllowedFacts(body, fen, legalMovesForPlayer, checkmate);
+  const allowed = chatAllowedFacts(body, fen, legalMovesForPlayer, checkmate, recentLines);
   const facts = buildFactSheet({
     fen,
     playerColor,
