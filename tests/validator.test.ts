@@ -67,4 +67,11 @@ describe('comment validator', () => {
     expect(validateComment('MLC', allowed).reason).toBe('silence-token');
     expect(validateComment('…', allowed).reason).toBe('punctuation-only');
   });
+
+  it('rejects a claimed advantage that the evaluation does not support', () => {
+    const balanced = allowedFactsFromThreats([], [], [], false, 0.2);
+    expect(validateComment('Máš navrch.', balanced).reason).toBe('invented-advantage');
+    const winning = allowedFactsFromThreats([], [], [], false, 1.5);
+    expect(validateComment('Máš navrch.', winning).ok).toBe(true);
+  });
 });

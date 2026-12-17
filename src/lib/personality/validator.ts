@@ -7,6 +7,8 @@ export interface AllowedFacts {
   checkmate: boolean;
   mateThreat: boolean;
   hasThreats: boolean;
+  /** Centipawns converted to pawns, from the player's perspective. */
+  evalForPlayer: number;
 }
 
 export interface ValidationResult {
@@ -117,6 +119,19 @@ function commonChecks(text: string, allowed: AllowedFacts): string | null {
     return 'invented-mate';
   }
 
+  if (
+    /\b(máš|mas)\s+(navrch|vyhráno|vyhrano|lepší|lepsi)|\b(vyhraješ|vyhrajes)\b/i.test(text) &&
+    allowed.evalForPlayer < 1
+  ) {
+    return 'invented-advantage';
+  }
+  if (
+    /\b(jsi|seš|ses)\s+(v háji|v haji|v problémech|v problemech|prohrál|prohral)|\b(prohraješ|prohrajes)\b/i.test(text) &&
+    allowed.evalForPlayer > -1
+  ) {
+    return 'invented-disadvantage';
+  }
+
   return null;
 }
 
@@ -148,6 +163,7 @@ export function allowedFactsFromThreats(
   extraSquares: string[],
   moves: string[],
   checkmate = false,
+  evalForPlayer = 0,
 ): AllowedFacts {
   return {
     squares: Array.from(new Set([...extraSquares, ...threats.flatMap((threat) => threat.squares)])),
@@ -164,5 +180,6 @@ export function allowedFactsFromThreats(
     checkmate,
     mateThreat: threats.some((threat) => threat.kind === 'mate'),
     hasThreats: threats.length > 0,
+    evalForPlayer,
   };
 }

@@ -130,11 +130,21 @@ function commentAllowedFacts(body: KasparovApiRequest, fen: string, legalMoves: 
     evalScore: sanitizeEval(body.evalScore),
     bestMoveSan: body.bestMoveSan,
   }).threats;
+  const evalPawns = evalPawnsForPlayer(
+    sanitizeEval(body.evalScore),
+    body.playerColor === 'b' ? 'b' : 'w',
+  );
   const extraSquares = [
     ...sanSquares(fen, body.bestMoveSan),
     ...(body.event?.threat?.squares ?? []),
   ];
-  return allowedFactsFromThreats(threats, extraSquares, [...legalMoves, ...(body.moves ?? [])], checkmate);
+  return allowedFactsFromThreats(
+    threats,
+    extraSquares,
+    [...legalMoves, ...(body.moves ?? [])],
+    checkmate,
+    evalPawns,
+  );
 }
 
 function chatAllowedFacts(body: KasparovApiRequest, fen: string, legalMoves: string[], checkmate: boolean): AllowedFacts {
