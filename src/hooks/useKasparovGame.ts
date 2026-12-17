@@ -428,6 +428,10 @@ export function useKasparovGame(): KasparovGame {
         ) {
           return;
         }
+        if (data.source === 'silent') {
+          setIsland('idle');
+          return;
+        }
         if (data.text?.trim()) {
           speak(data.text.trim(), {
             source: data.source === 'llm' ? 'llm' : 'curated',

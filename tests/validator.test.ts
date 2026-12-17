@@ -62,4 +62,9 @@ describe('comment validator', () => {
     expect(result.ok).toBe(false);
     expect(result.reason).toBe('invented-mate');
   });
+
+  it('rejects the silence token and punctuation-only output', () => {
+    expect(validateComment('MLC', allowed).reason).toBe('silence-token');
+    expect(validateComment('…', allowed).reason).toBe('punctuation-only');
+  });
 });

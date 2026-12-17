@@ -91,6 +91,8 @@ function mentionsWarning(text: string): boolean {
 function commonChecks(text: string, allowed: AllowedFacts): string | null {
   const lower = text.toLowerCase();
   if (!text) return 'empty';
+  if (/^mlc$/i.test(text.trim())) return 'silence-token';
+  if (/^[\s.…!?-]+$/.test(text)) return 'punctuation-only';
   if (text.length > 700) return 'too-long';
   if (/\bhttps?:\/\/|www\./i.test(text)) return 'url';
   if (/```|<\/?[a-z][^>]*>/i.test(text)) return 'markup';

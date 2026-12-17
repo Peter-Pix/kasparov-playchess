@@ -247,6 +247,13 @@ export async function POST(request: Request): Promise<Response> {
         numPredict: 60,
         timeoutMs: 5000,
       });
+      if (raw.trim().toUpperCase() === 'MLC') {
+        return NextResponse.json<KasparovCommentResponse>({
+          text: '',
+          source: 'silent',
+          reason: 'llm-silence',
+        });
+      }
       const validated = validateComment(raw, allowed);
       if (validated.ok) {
         return NextResponse.json<KasparovCommentResponse>({ text: validated.text, source: 'llm' });
