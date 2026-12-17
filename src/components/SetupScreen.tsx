@@ -50,7 +50,7 @@ export function SetupScreen({
             Zpět do partie
           </button>
         ) : (
-          <span className="setup-version">Stockfish · lokální AI</span>
+          <span className="setup-version">BETA · Stockfish · AI</span>
         )}
       </header>
 
@@ -233,7 +233,7 @@ export function SetupScreen({
             <ArrowRightIcon className="start-arrow" />
           </button>
           <p className="setup-footnote">
-            Žádný účet. Rozehraná partie zůstane v tomhle prohlížeči.
+            Beta experiment. Žádný účet. Rozehraná partie zůstane v tomhle prohlížeči.
           </p>
         </div>
       </section>
