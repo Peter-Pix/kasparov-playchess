@@ -15,6 +15,7 @@ import { ResultCard } from '@/components/ResultCard';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import {
   FlagIcon,
+  HistoryIcon,
   LightbulbIcon,
   PlusIcon,
   RefreshIcon,
@@ -25,9 +26,11 @@ import { resultLabelCs, resultReasonCs } from '@/lib/chess/utils';
 interface GameScreenProps {
   game: KasparovGame;
   onSetup: () => void;
+  onHistory: () => void;
+  onAnalyze?: () => void;
 }
 
-export function GameScreen({ game, onSetup }: GameScreenProps) {
+export function GameScreen({ game, onSetup, onHistory, onAnalyze }: GameScreenProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirm, setConfirm] = useState<'new' | 'resign' | 'setup' | null>(null);
   const [resultDismissed, setResultDismissed] = useState(false);
@@ -84,6 +87,15 @@ export function GameScreen({ game, onSetup }: GameScreenProps) {
         </div>
 
         <div className="top-actions">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onHistory}
+            aria-label="Historie partií"
+            title="Historie partií"
+          >
+            <HistoryIcon />
+          </button>
           <button
             type="button"
             className="icon-button"
@@ -325,6 +337,7 @@ export function GameScreen({ game, onSetup }: GameScreenProps) {
           onRematch={game.newGame}
           onSetup={onSetup}
           onDismiss={() => setResultDismissed(true)}
+          onAnalyze={onAnalyze ?? onHistory}
         />
       ) : null}
 

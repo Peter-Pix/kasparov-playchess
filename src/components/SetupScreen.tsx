@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { Assistance, Settings, Stats } from '@/lib/types';
 import { levelStrength } from '@/lib/difficulty';
-import { ArrowRightIcon, ShieldIcon, SparkIcon, CrownIcon } from '@/components/Icons';
+import { ArrowRightIcon, ShieldIcon, SparkIcon, CrownIcon, HistoryIcon } from '@/components/Icons';
 
 interface SetupScreenProps {
   initialSettings: Settings;
@@ -11,6 +11,7 @@ interface SetupScreenProps {
   adaptiveRating: number;
   onStart: (settings: Settings) => void;
   onCancel?: () => void;
+  onHistory?: () => void;
 }
 
 const ASSISTANCE_OPTIONS: Array<{ value: Assistance; label: string; hint: string }> = [
@@ -25,6 +26,7 @@ export function SetupScreen({
   adaptiveRating,
   onStart,
   onCancel,
+  onHistory,
 }: SetupScreenProps) {
   const [draft, setDraft] = useState<Settings>(initialSettings);
   const fixedStrength = levelStrength(draft.difficulty);
@@ -45,13 +47,21 @@ export function SetupScreen({
           <span className="brand-word">KAŠPAROV</span>
           <span className="brand-sub">PLAYCHESS</span>
         </div>
-        {onCancel ? (
-          <button className="text-button" type="button" onClick={onCancel}>
-            Zpět do partie
-          </button>
-        ) : (
-          <span className="setup-version">BETA · Stockfish · AI</span>
-        )}
+        <div className="setup-top-actions">
+          {onHistory ? (
+            <button className="text-button" type="button" onClick={onHistory}>
+              <HistoryIcon />
+              Historie
+            </button>
+          ) : null}
+          {onCancel ? (
+            <button className="text-button" type="button" onClick={onCancel}>
+              Zpět do partie
+            </button>
+          ) : (
+            <span className="setup-version">BETA · Stockfish · AI</span>
+          )}
+        </div>
       </header>
 
       <section className="setup-grid">

@@ -179,6 +179,79 @@ export interface PersistedGame {
   savedAt: number;
 }
 
+export interface ArchivedGame {
+  id: string;
+  createdAt: number;
+  finishedAt: number;
+  playerColor: Color;
+  settings: Settings;
+  result: GameResult;
+  moves: MoveRecord[];
+  finalFen: string;
+  analysis?: GameAnalysis | null;
+}
+
+export interface AnalyzedPosition {
+  ply: number;
+  fen: string;
+  evalScore: EvalScore | null;
+  bestMoveSan: string | null;
+  bestMoveUci: string | null;
+  pv: string[];
+}
+
+export interface AnalyzedMove {
+  ply: number;
+  move: MoveRecord;
+  fenBefore: string;
+  fenAfter: string;
+  evalBefore: EvalScore | null;
+  evalAfter: EvalScore | null;
+  quality: MoveQuality;
+  /** Positive means the mover lost this many pawns. */
+  lossPawns: number;
+  isBest: boolean;
+  bestMoveSan: string | null;
+  bestMoveUci: string | null;
+  pv: string[];
+  explanation: string;
+}
+
+export interface SideAnalysis {
+  accuracy: number;
+  acpl: number;
+  moves: number;
+  bestMoves: number;
+  goodMoves: number;
+  inaccuracies: number;
+  mistakes: number;
+  blunders: number;
+}
+
+export interface AnalysisSummary {
+  depth: number;
+  player: SideAnalysis;
+  opponent: SideAnalysis;
+  biggestSwing: {
+    ply: number;
+    san: string;
+    color: Color;
+    lossPawns: number;
+  } | null;
+  keyMoments: number[];
+  verdict: string;
+}
+
+export interface GameAnalysis {
+  version: 1;
+  analyzedAt: number;
+  depth: number;
+  positions: AnalyzedPosition[];
+  moves: AnalyzedMove[];
+  summary: AnalysisSummary;
+  complete: boolean;
+}
+
 export interface EngineSearchResult {
   bestMoveUci: string | null;
   bestMoveSan: string | null;

@@ -2,7 +2,7 @@
 
 import type { GameResult, MoveRecord } from '@/lib/types';
 import { resultLabelCs, resultReasonCs } from '@/lib/chess/utils';
-import { ArrowRightIcon, PlusIcon } from '@/components/Icons';
+import { ArrowRightIcon, HistoryIcon, PlusIcon } from '@/components/Icons';
 
 interface ResultCardProps {
   result: GameResult;
@@ -10,9 +10,10 @@ interface ResultCardProps {
   onRematch: () => void;
   onSetup: () => void;
   onDismiss: () => void;
+  onAnalyze?: () => void;
 }
 
-export function ResultCard({ result, moves, onRematch, onSetup, onDismiss }: ResultCardProps) {
+export function ResultCard({ result, moves, onRematch, onSetup, onDismiss, onAnalyze }: ResultCardProps) {
   const playerMoves = moves.filter((move) => move.quality);
   const blunders = playerMoves.filter((move) => move.quality === 'blunder').length;
   const timedMoves = moves.filter((move) => (move.thinkingMs ?? 0) > 0);
@@ -55,10 +56,18 @@ export function ResultCard({ result, moves, onRematch, onSetup, onDismiss }: Res
             Nastavení
           </button>
         </div>
-        <button type="button" className="result-dismiss" onClick={onDismiss}>
-          Prohlédnout pozici
-          <ArrowRightIcon />
-        </button>
+        <div className="result-links">
+          {onAnalyze ? (
+            <button type="button" className="result-dismiss result-analyze" onClick={onAnalyze}>
+              <HistoryIcon />
+              Analyzovat partii
+            </button>
+          ) : null}
+          <button type="button" className="result-dismiss" onClick={onDismiss}>
+            Prohlédnout pozici
+            <ArrowRightIcon />
+          </button>
+        </div>
       </div>
     </div>
   );

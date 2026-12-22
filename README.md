@@ -14,6 +14,9 @@ Funkční webová šachová aplikace: hraješ proti Stockfishi, ale soupeř má 
 - **Šachová pravda první** — varování před hrozbami se počítají z legalních tahů a attack map. LLM je nikdy neparafrázuje.
 - **Adaptivní obtížnost** — rating se mění mezi partiemi podle výsledku, hrubek a ztráty centipawnů. Během partie se nemění.
 - **Lokální perzistence** — rozehraná partie, nastavení, historie chatů a statistiky v `localStorage`.
+- **Historie partií** — dohrané partie se ukládají do archivu v `localStorage`; přehled výsledků, data, počtu tahů a stavu analýzy.
+- **Analýza partie** — Stockfish projde každou pozici, označí hrubky, chyby a nepřesnosti, spočítá přesnost a průměrnou ztrátu.
+- **Krokový replay** — šachovnice po tazích, graf hodnocení, klíčové momenty, nejlepší tahy a vysvětlení u každého tahu.
 - **Responzivní UI** — mobil, tablet, desktop; tmavý charcoal, teplá ivory, dřevěná šachovnice, tlumený akcent.
 
 ## Spuštění
@@ -86,6 +89,8 @@ Bez dostupného LLM aplikace nezamrzne: komentáře přejdou na kurátorovanou k
 | Validátor | `src/lib/personality/validator.ts` | délka, počet vět, vymyšlené tahy/pole/hrozby |
 | LLM | `src/app/api/kasparov/route.ts` | serverový prompt, streaming, fallback |
 | Stav hry | `src/hooks/useKasparovGame.ts` | partie, AI tahy, chat, ostrůvek, perzistence |
+| Archiv | `src/lib/archive.ts`, `src/hooks/useGameArchive.ts` | ukládání dohraných partií a analýz |
+| Analýza | `src/lib/analysis.ts` | průchod pozic, kvalita tahů, přesnost, vysvětlení |
 | UI | `src/components/*` | šachovnice, ostrůvek, chat, dialogy, responzivita |
 
 ### Tok jednoho tahu
@@ -118,6 +123,9 @@ Bez dostupného LLM aplikace nezamrzne: komentáře přejdou na kurátorovanou k
 | 14 | Vysvětlení tahu/pozice | chat, nápověda, fact sheet |
 | 15 | Mobil, tablet, desktop | responzivní CSS a board sizing |
 | 16 | Obnovení rozehrané partie | `localStorage` + validace FEN |
+| 17 | Historie dohraných partií | `archive.ts`, `GameArchivePanel` |
+| 18 | Analýza a vysvětlení tahů | `analysis.ts`, Stockfish, `GameArchivePanel` |
+| 19 | Graf a krokový replay | `EvalGraph`, `ReplayMoveList`, `ChessBoardPanel` |
 
 ## Omezení
 
