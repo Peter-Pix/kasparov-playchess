@@ -79,7 +79,7 @@ function terminalEval(chess: Chess): EvalScore {
 
 function accuracyFromAcpl(acpl: number): number {
   if (!Number.isFinite(acpl)) return 0;
-  return Math.round(clamp(100 - acpl * 10, 0, 99) * 10) / 10;
+  return Math.round(clamp(100 - acpl * 10, 0, 100) * 10) / 10;
 }
 
 function sideStats(color: Color, moves: AnalyzedMove[]): SideAnalysis {

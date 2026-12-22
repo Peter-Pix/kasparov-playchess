@@ -99,7 +99,7 @@ export function GameApp() {
         game={game}
         onSetup={() => setShowSetup(true)}
         onHistory={() => openHistory()}
-        onAnalyze={() => openHistory(currentArchiveId)}
+        onAnalyze={currentArchiveId ? () => openHistory(currentArchiveId) : undefined}
       />
     );
 
