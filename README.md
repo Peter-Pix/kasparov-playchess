@@ -2,6 +2,10 @@
 
 Funkční webová šachová aplikace: hraješ proti Stockfishi, ale soupeř má vlastní osobnost, tempo a komunikační logiku. Kašparov nekomentuje každý tah. Někdy mlčí. Když mluví, opírá se o skutečnou pozici.
 
+**Live:** [kasparov-playchess.vercel.app](https://kasparov-playchess.vercel.app) · **Stack:** Next.js 16 + React 19 + Stockfish 19 WASM + Ollama
+
+![Kašparov — nastavení partie](public/screenshots/kasparov.jpg)
+
 ## Co je hotové
 
 - **Legální šachová partie** přes `chess.js` (šach, mat, pat, rošáda, en passant, proměna, remízy).
@@ -137,3 +141,9 @@ Bez dostupného LLM aplikace nezamrzne: komentáře přejdou na kurátorovanou k
 ## Third-party
 
 Viz `THIRD_PARTY_NOTICES.md`. Stockfish.js je GPLv3.
+
+## Licence
+
+Kód tohoto projektu je MIT © 2026 Petr Piskáček — viz [`LICENSE`](LICENSE).
+Stockfish.js, který je součástí enginu, běží pod GPLv3; rozsah a podmínky jsou
+rozepsané v `THIRD_PARTY_NOTICES.md`.
