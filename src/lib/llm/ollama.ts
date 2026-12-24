@@ -16,7 +16,12 @@ function baseUrl(): string {
 }
 
 function model(): string {
-  return process.env.OLLAMA_MODEL || 'deepseek-v4.1-flash:cloud';
+  const configured = process.env.OLLAMA_MODEL?.trim();
+  if (configured && /^(?:ollama\/)?(?:kimi-k2\.7-code|deepseek-v4-pro)(?::(?:0813(?:-cloud)?|cloud|latest))?$/i.test(configured)) {
+    const direct = new URL(baseUrl()).hostname === 'ollama.com';
+    return direct ? 'deepseek-v4.1-flash:1214' : 'deepseek-v4.1-flash:1214-cloud';
+  }
+  return configured || 'deepseek-v4.1-flash:cloud';
 }
 
 export function llmConfigured(): boolean {
